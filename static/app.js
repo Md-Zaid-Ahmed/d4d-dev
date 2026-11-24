@@ -76,7 +76,7 @@
   }
 
   // ---------- cards ----------
-  function productCard(c) {
+  function productCard(c, rtl) {
     var name = (c.display_name || '').trim() || String(c.description || '').trim().slice(0, 60);
     var card = el('div', 'card');
     card.appendChild(imageBox(c.image, name));
@@ -96,13 +96,13 @@
       if (br.length > 2) t += ' +' + (br.length - 2) + ' more';
       body.appendChild(el('div', 'meta', t));
     }
-    if (c.validity) body.appendChild(el('div', 'meta', 'Valid ' + (/^till/i.test(c.validity) ? c.validity.charAt(0).toLowerCase() + c.validity.slice(1) : 'till ' + c.validity)));
-    body.appendChild(linkBtn(c.url, 'View on flyer'));
+    if (c.validity) body.appendChild(el('div', 'meta', rtl ? 'صالح حتى ' + String(c.validity).replace(/^till\s+/i, '') : 'Valid ' + (/^till/i.test(c.validity) ? c.validity.charAt(0).toLowerCase() + c.validity.slice(1) : 'till ' + c.validity)));
+    body.appendChild(linkBtn(c.url, rtl ? 'عرض في النشرة' : 'View on flyer'));
     card.appendChild(body);
     return card;
   }
 
-  function flyerCard(f) {
+  function flyerCard(f, rtl) {
     var card = el('div', 'card');
     card.appendChild(imageBox(f.thumb, f.title));
     var body = el('div', 'card-body');
@@ -111,10 +111,18 @@
     if (f.ends_at) {
       var s = /(Z|[+-]\d\d:?\d\d)$/.test(f.ends_at) ? f.ends_at : f.ends_at + 'Z';
       var d = new Date(s);
-      if (!isNaN(d)) body.appendChild(el('div', 'meta', 'Ends ' + d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })));
+      if (!isNaN(d)) body.appendChild(el('div', 'meta', (rtl ? 'ينتهي ' : 'Ends ') + d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })));
     }
-    if (f.pages) body.appendChild(el('div', 'meta', f.pages + ' pages'));
-    body.appendChild(linkBtn(f.url, 'Open flyer'));
+    if (f.pages) {
+      var pg = el('div', 'meta');
+      if (rtl) {
+        var num = el('bdi', null, String(f.pages));
+        pg.appendChild(num);
+        pg.appendChild(document.createTextNode(' صفحة'));
+      } else pg.textContent = f.pages + ' pages';
+      body.appendChild(pg);
+    }
+    body.appendChild(linkBtn(f.url, rtl ? 'افتح النشرة' : 'Open flyer'));
     card.appendChild(body);
     return card;
   }
@@ -123,16 +131,16 @@
     var frag = document.createDocumentFragment();
     frag.appendChild(el('div', 'section-label', label));
     var row = el('div', 'row' + (rtl ? ' rtl-cards' : ''));
-    items.forEach(function (i) { row.appendChild(build(i)); });
+    items.forEach(function (i) { row.appendChild(build(i, rtl)); });
     frag.appendChild(row);
     return frag;
   }
 
-  function totalsTable(totals) {
+  function totalsTable(totals, rtl) {
     var wrap = el('div', 'totals-wrap');
     var t = el('table', 'totals');
     var hr = document.createElement('tr');
-    ['Store', 'Items found', 'Total (QAR)'].forEach(function (h) { hr.appendChild(el('th', null, h)); });
+    (rtl ? ['المتجر', 'المنتجات', 'المجموع (QAR)'] : ['Store', 'Items found', 'Total (QAR)']).forEach(function (h) { hr.appendChild(el('th', null, h)); });
     var thead = document.createElement('thead'); thead.appendChild(hr); t.appendChild(thead);
     var tb = document.createElement('tbody');
     totals.forEach(function (r, i) {
@@ -150,7 +158,7 @@
   // ---------- chat ----------
   function renderAnswer(msg, ev, rtl) {
     addBubble(msg, ev.text);
-    if (ev.totals && ev.totals.length) msg.appendChild(totalsTable(ev.totals));
+    if (ev.totals && ev.totals.length) msg.appendChild(totalsTable(ev.totals, rtl));
     if (ev.cards && ev.cards.length) msg.appendChild(cardRow(ev.cards, productCard, rtl, rtl ? 'العروض' : 'Offers'));
     if (ev.flyer_cards && ev.flyer_cards.length) msg.appendChild(cardRow(ev.flyer_cards, flyerCard, rtl, rtl ? 'النشرات' : 'Flyers'));
   }

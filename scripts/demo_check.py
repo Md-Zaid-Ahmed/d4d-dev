@@ -1,5 +1,6 @@
 """Run the 10 scripted demo questions through the real chat stack (uses the Claude API)."""
 import argparse
+import logging
 import sys
 from pathlib import Path
 
@@ -22,6 +23,17 @@ QUESTIONS = {
     10: "PlayStation 7",
 }
 
+
+GUARD_FAILS = []
+
+
+class _GuardLog(logging.Handler):
+    def emit(self, record):
+        if record.msg.startswith("guard tripped"):
+            GUARD_FAILS.append(record.args[0])
+
+
+logging.getLogger("d4d.chat").addHandler(_GuardLog())
 
 NONE_WORDS = ("no offers", "couldn't find", "could not find", "didn't find", "nothing", "not find",
               "لم أجد", "لا توجد")
@@ -63,6 +75,7 @@ def ask(n, messages, deps):
         tripped = text == GUARD_TEXT
         print(f"  guard tripped: {tripped}")
         if tripped:
+            print(f"  failing numbers: {GUARD_FAILS[-1] if GUARD_FAILS else 'unknown'}")
             ok, why = False, "guard tripped"
     else:
         print(f"  RESULT: {final['type']} -> {final.get('text')}")
@@ -80,8 +93,10 @@ def main():
     history2 = None
     for n, q in QUESTIONS.items():
         if n == 8:
+            if only is not None and 8 not in only:
+                continue
             if history2 is None:  # question 2 not run in this invocation; skip needs it
-                if only is not None and 8 in only:
+                if only is not None:
                     f = ask(2, [{"role": "user", "content": QUESTIONS[2]}], deps)
                     history2 = [{"role": "user", "content": QUESTIONS[2]},
                                 {"role": "assistant", "content": f.get("text", "")}]
