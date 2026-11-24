@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Any, Iterator
 
 from .config import settings
-from .guard import check
+from .guard import failures
 from .tools import make_tools
 from .turn import Turn
 
@@ -47,6 +47,8 @@ Rules:
 - When ranking, say "cheapest among the N offers I found" (N = offers you
   actually saw), never "cheapest in Qatar".
 - If a tool returns an error, tell the user D4D couldn't be reached right now.
+- Never compute per-kg or per-piece prices, savings or other derived numbers;
+  quote only prices exactly as listed, written with '.' decimals (e.g. 8.75).
 - Your text is 1-3 short sentences naming the best pick and its price.
 - Reply in the user's language (English or Arabic)."""
 
@@ -75,7 +77,8 @@ def _clean(messages) -> list[dict]:
     for m in messages if isinstance(messages, list) else []:
         if (isinstance(m, dict) and m.get("role") in ("user", "assistant")
                 and isinstance(m.get("content"), str) and m["content"].strip()):
-            out.append({"role": m["role"], "content": m["content"]})
+            cap = settings.USER_MSG_MAX_CHARS if m["role"] == "user" else settings.ASSISTANT_MSG_MAX_CHARS
+            out.append({"role": m["role"], "content": m["content"][:cap]})
     return out
 
 
@@ -106,7 +109,9 @@ def _worker(history, deps: ChatDeps, q: queue.Queue):
             text = REFUSAL_TEXT
         else:
             text = "".join(b.text for b in final.content if b.type == "text")
-            if not check(text, turn):
+            bad = failures(text, turn)
+            if bad:
+                log.warning("guard tripped: %s | text=%r", bad, text[:500])
                 text = GUARD_TEXT
         q.put({"type": "answer", "text": text, "cards": turn.cards,
                "flyer_cards": turn.flyer_cards, "totals": turn.totals})

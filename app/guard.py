@@ -25,6 +25,8 @@ _UNIT_SPACED = re.compile(
     r"inch|mah|hz|ghz|pcs|pack)(?![A-Za-z])",
     re.I,
 )
+_AR_UNITS = "كغ|كجم|كيلوغرام|كيلو|غم|غرام|غ|جم|جرام|لتر|مل|قطعة|قطع|حبة"
+_UNIT_AR = re.compile(r"^ ?(?:" + _AR_UNITS + r")(?![؀-ۿ])")
 _PRICE_TOL = 0.01 + 1e-9
 _PCT_TOL = 0.5 + 1e-9
 
@@ -48,7 +50,7 @@ def _extract(text: str) -> list[tuple[float, bool]]:
         decimals = len(v.group(1) or "")
         if has_cur:
             out.append((value, False))
-        elif decimals in (2, 3) and not (_UNIT_ATTACHED.match(after) or _UNIT_SPACED.match(after)):
+        elif decimals in (2, 3) and not (_UNIT_ATTACHED.match(after) or _UNIT_SPACED.match(after) or _UNIT_AR.match(after)):
             out.append((value, False))
     return out
 
@@ -57,7 +59,8 @@ def price_numbers(text: str) -> list[float]:
     return [v for v, _ in _extract(text)]
 
 
-def check(text: str, turn) -> bool:
+def failures(text: str, turn) -> list[tuple[float, bool]]:
+    """Return (value, is_pct) for each number in text not backed by tool data."""
     prices, pcts = [], []
     for row in turn.rows.values():
         prices += [row.get("price"), row.get("was_price")]
@@ -65,8 +68,13 @@ def check(text: str, turn) -> bool:
     prices += [t.get("total") for t in turn.totals]
     prices = [p for p in prices if p is not None]
     pcts = [p for p in pcts if p is not None]
+    bad = []
     for value, is_pct in _extract(text):
         pool, tol = (pcts, _PCT_TOL) if is_pct else (prices, _PRICE_TOL)
         if not any(abs(value - a) <= tol for a in pool):
-            return False
-    return True
+            bad.append((value, is_pct))
+    return bad
+
+
+def check(text: str, turn) -> bool:
+    return not failures(text, turn)

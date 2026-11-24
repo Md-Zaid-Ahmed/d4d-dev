@@ -110,3 +110,15 @@ def test_currency_forms():
     assert price_numbers("QR18.75") == [18.75]
     assert price_numbers("18.75ر.ق") == [18.75]
     assert price_numbers("18.75 ر.ق") == [18.75]
+
+
+def test_failures_returns_offending_values():
+    from app.guard import failures
+    assert failures("QAR 18.75 and 17.50 QAR, 25% off", make_turn()) == [(17.5, False), (25.0, True)]
+    assert failures("QAR 18.75", make_turn()) == []
+
+
+def test_arabic_units_exempt():
+    for t in ["دجاج سيارا 1.100 كغ", "١٫١٠٠ كجم", "1.25 كيلو", "1.250 لتر", "2.500غم", "1.100 قطعة"]:
+        assert price_numbers(t) == [], t
+    assert price_numbers("٨٫٧٥ ريال") == [8.75]
