@@ -1,5 +1,6 @@
 .env
-.*md__pycache__/
+.*md
+__pycache__/
 *.pyc
 *.db
 .superpowers/
