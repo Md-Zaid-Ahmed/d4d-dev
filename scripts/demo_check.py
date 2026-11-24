@@ -23,6 +23,25 @@ QUESTIONS = {
 }
 
 
+NONE_WORDS = ("no offers", "couldn't find", "could not find", "didn't find", "nothing", "not find",
+              "لم أجد", "لا توجد")
+
+
+def verdict(n, final):
+    if final is None or final["type"] != "answer":
+        return False, "no answer event"
+    c, f, t = len(final["cards"]), len(final["flyer_cards"]), final["totals"]
+    if n in (1, 2, 3, 7):
+        return c > 0, "needs product cards"
+    if n in (4, 5):
+        return 0 < f <= 6, "needs 1-6 flyer cards"
+    if n == 6:
+        return bool(t), "needs totals"
+    if n == 10:
+        return c == 0 and any(w in final["text"].lower() for w in NONE_WORDS), "needs 0 cards and a not-found message"
+    return True, ""
+
+
 def ask(n, messages, deps):
     searches, final = [], None
     for ev in run_chat(messages, "demo-check", deps):
@@ -32,13 +51,22 @@ def ask(n, messages, deps):
             final = ev
     print(f"\n[{n}] {messages[-1]['content']}")
     print(f"  searches: {searches}")
-    if final["type"] != "answer":
+    if final is None:
+        print("  RESULT: no final event")
+        print("  VERDICT: FAIL")
+        return {"type": "error", "text": ""}
+    ok, why = verdict(n, final)
+    if final["type"] == "answer":
+        text = final["text"]
+        print(f"  cards: {len(final['cards'])}  flyer_cards: {len(final['flyer_cards'])}  totals: {final['totals']}")
+        print(f"  answer: {text[:200]!r}")
+        tripped = text == GUARD_TEXT
+        print(f"  guard tripped: {tripped}")
+        if tripped:
+            ok, why = False, "guard tripped"
+    else:
         print(f"  RESULT: {final['type']} -> {final.get('text')}")
-        return final
-    text = final["text"]
-    print(f"  cards: {len(final['cards'])}  flyer_cards: {len(final['flyer_cards'])}  totals: {final['totals']}")
-    print(f"  answer: {text[:200]!r}")
-    print(f"  guard tripped: {text == GUARD_TEXT}")
+    print(f"  VERDICT: {'PASS' if ok else 'FAIL (' + why + ')'}")
     return final
 
 

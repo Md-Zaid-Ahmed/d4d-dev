@@ -71,3 +71,24 @@ def test_basket_total_replaces_totals(tmp_path):
     for _ in range(2):
         tools["basket_total"].call({"baskets": [{"store": "A", "ids": ["1"]}]})
     assert len(turn.totals) == 1
+
+
+def test_show_offers_capped_at_six(tmp_path):
+    turn, _, _, tools = setup(tmp_path)
+    for i in range(10):
+        turn.rows[str(i)] = {"id": str(i), "price": 1.0, "store": "A", "description": "x"}
+    items = [{"id": str(i), "display_name": "n"} for i in range(10)]
+    out = tools["show_offers"].call({"items": items})
+    assert out.startswith("shown 6")
+    assert len(turn.cards) == 6
+    assert tools["show_offers"].call({"items": items}).startswith("shown 0")
+    assert len(turn.cards) == 6
+
+
+def test_show_flyers_capped_at_six(tmp_path):
+    turn, _, _, tools = setup(tmp_path)
+    for i in range(10):
+        turn.flyers[f"f{i}"] = {"id": f"f{i}", "store": "A"}
+    out = tools["show_flyers"].call({"ids": [f"f{i}" for i in range(10)]})
+    assert out.startswith("shown 6")
+    assert len(turn.flyer_cards) == 6

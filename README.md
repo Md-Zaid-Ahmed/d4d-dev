@@ -6,8 +6,10 @@ A small chat app that answers questions about current supermarket and store offe
 
 ```
 pip install -r requirements.txt
-cp .env.example .env
+copy .env.example .env
 ```
+
+(On bash use `cp .env.example .env`.)
 
 Edit `.env` and set `ANTHROPIC_API_KEY`. Never commit `.env`.
 
@@ -19,7 +21,7 @@ Fills the local cache (`demo_cache.db`) with about 30 common searches and the fl
 python scripts/prewarm.py
 ```
 
-It is safe to run while the server is up.
+Run it before starting the server: the script and the server each throttle their own D4D requests, so running both at once can exceed 1 request per second. (The database itself is safe to share.)
 
 ## Run the server
 
@@ -31,7 +33,7 @@ Open http://localhost:8000. Add `?mock=1` (http://localhost:8000/?mock=1) to pre
 
 ## Demo check
 
-Runs the 10 scripted demo questions against the real Claude API and prints searches, card counts, totals and the start of each answer. This spends a small amount of API credit.
+Runs the 10 scripted demo questions against the real Claude API and prints searches, card counts, totals, the start of each answer and a PASS/FAIL verdict per question. This spends a small amount of API credit.
 
 ```
 python scripts/demo_check.py             # all 10

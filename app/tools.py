@@ -33,6 +33,9 @@ def _end_of_doha_day(now_utc: datetime, days: int) -> str:
     return end.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+MAX_CARDS = 6  # per turn, for both product cards and flyer cards
+
+
 def good_rows(raw_items, t):
     """Convert raw items to live rows, skipping malformed ones."""
     out = []
@@ -145,7 +148,7 @@ def make_tools(turn, cache, client, now=None):
                 display_name is a short clean product name (brand, product,
                 size), with no price in it.
         """
-        shown = 0
+        shown, capped = 0, False
         have = {str(c["id"]) for c in turn.cards}
         for it in items if isinstance(items, (list, tuple)) else []:
             try:
@@ -156,10 +159,13 @@ def make_tools(turn, cache, client, now=None):
             row = turn.rows.get(oid)
             if row is None or oid in have:
                 continue
+            if len(turn.cards) >= MAX_CARDS:
+                capped = True
+                continue
             turn.cards.append({**row, "display_name": name})
             have.add(oid)
             shown += 1
-        return f"shown {shown}"
+        return f"shown {shown}" + (f" (max {MAX_CARDS} per turn; extra ids ignored)" if capped else "")
 
     @beta_tool
     def show_flyers(ids: list[str]) -> str:
@@ -172,17 +178,20 @@ def make_tools(turn, cache, client, now=None):
         Args:
             ids: Flyer ids from list_offers.
         """
-        shown = 0
+        shown, capped = 0, False
         have = {str(c["id"]) for c in turn.flyer_cards}
         for fid in ids if isinstance(ids, (list, tuple)) else []:
             fid = str(fid)
             f = turn.flyers.get(fid)
             if f is None or fid in have:
                 continue
+            if len(turn.flyer_cards) >= MAX_CARDS:
+                capped = True
+                continue
             turn.flyer_cards.append(f)
             have.add(fid)
             shown += 1
-        return f"shown {shown}"
+        return f"shown {shown}" + (f" (max {MAX_CARDS} per turn; extra ids ignored)" if capped else "")
 
     @beta_tool
     def basket_total(baskets: list[dict]) -> str:
