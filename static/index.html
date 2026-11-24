@@ -1,1 +1,28 @@
-<!doctype html><title>D4D</title>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>D4D Shopping Assistant</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="app">
+  <header class="app-header" id="header">
+    <span class="logo" aria-hidden="true">D4D</span>
+    <h1>D4D Shopping Assistant</h1>
+  </header>
+  <main class="messages" id="messages" aria-live="polite"></main>
+  <div class="chips" id="chips"></div>
+  <form class="composer" id="form" autocomplete="off">
+    <textarea id="input" rows="1" placeholder="Ask about offers, e.g. rice under 20 QAR" aria-label="Message"></textarea>
+    <button type="submit" id="send" aria-label="Send">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M2 21l21-9L2 3v7l15 2-15 2z"/></svg>
+    </button>
+  </form>
+  <footer class="app-footer">Prices from D4D Online. Flyer prices prevail.</footer>
+</div>
+<script src="/static/app.js"></script>
+</body>
+</html>
