@@ -89,3 +89,24 @@ def test_missing_values_and_no_numbers():
 
 def test_tolerance():
     assert check("QAR 18.75", make_turn(price=18.754)) is True
+
+
+def test_spaced_single_letter_not_a_unit():
+    assert check("18.75 x 2", Turn()) is False
+    assert check("2.50 x 3", Turn()) is False
+    assert price_numbers("18.75 m") == [18.75]
+    assert price_numbers("1.25L and 5x and 2.50 kg") == []
+
+
+def test_malformed_currency_adjacent_fails_closed():
+    t = make_turn()
+    assert check("only 12,5 QAR", t) is False
+    assert check("QAR 1,49", t) is False
+    assert check("1,50 QR", t) is False
+    assert check("QAR 18.75", t) is True
+
+
+def test_currency_forms():
+    assert price_numbers("QR18.75") == [18.75]
+    assert price_numbers("18.75ر.ق") == [18.75]
+    assert price_numbers("18.75 ر.ق") == [18.75]

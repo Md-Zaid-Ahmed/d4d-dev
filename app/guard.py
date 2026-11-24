@@ -13,9 +13,16 @@ _CUR = r"(?:QAR|QR|ر\s?\.\s?ق|ريال)"
 _CUR_BEFORE = re.compile(r"(?<![A-Za-z])" + _CUR + r"\s*$", re.I)
 _CUR_AFTER = re.compile(r"^\s*" + _CUR + r"(?![A-Za-z])", re.I)
 _PCT_AFTER = re.compile(r"^\s*%")
-_UNIT_AFTER = re.compile(
-    r"^\s*(?:kg|kgs|g|gm|mg|l|ltr|ltrs|litre|liter|ml|oz|lb|lbs|gb|tb|mb|cm|mm|m|"
+# Unit suffixes exempt a bare 2-3 decimal number only when attached directly
+# ("1.25L", "5x"); multi-letter units may follow one space ("2.50 kg").
+_UNIT_ATTACHED = re.compile(
+    r"^(?:kg|kgs|g|gm|mg|l|ltr|ltrs|litre|liter|ml|oz|lb|lbs|gb|tb|mb|cm|mm|m|"
     r"inch|ft|w|kw|v|mah|hz|ghz|pcs|pc|pack|x)(?![A-Za-z])",
+    re.I,
+)
+_UNIT_SPACED = re.compile(
+    r"^ (?:kg|kgs|gm|mg|ltr|ltrs|litre|liter|ml|oz|lb|lbs|gb|tb|mb|cm|mm|"
+    r"inch|mah|hz|ghz|pcs|pack)(?![A-Za-z])",
     re.I,
 )
 _PRICE_TOL = 0.01 + 1e-9
@@ -28,18 +35,20 @@ def _extract(text: str) -> list[tuple[float, bool]]:
     out = []
     for m in _TOKEN.finditer(text):
         v = _VALID.match(m.group())
+        before, after = text[: m.start()], text[m.end():]
+        has_cur = bool(_CUR_BEFORE.search(before) or _CUR_AFTER.match(after))
         if not v:
+            if has_cur:  # malformed price ("12,5 QAR"): fail closed via NaN
+                out.append((float("nan"), False))
             continue
         value = float(m.group().replace(",", ""))
-        before, after = text[: m.start()], text[m.end():]
         if _PCT_AFTER.match(after):
             out.append((value, True))
             continue
         decimals = len(v.group(1) or "")
-        has_cur = bool(_CUR_BEFORE.search(before) or _CUR_AFTER.match(after))
         if has_cur:
             out.append((value, False))
-        elif decimals in (2, 3) and not _UNIT_AFTER.match(after):
+        elif decimals in (2, 3) and not (_UNIT_ATTACHED.match(after) or _UNIT_SPACED.match(after)):
             out.append((value, False))
     return out
 
