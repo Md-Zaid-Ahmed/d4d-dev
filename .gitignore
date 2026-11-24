@@ -1,2 +1,6 @@
 .env
-.*md
+.*md__pycache__/
+*.pyc
+*.db
+.superpowers/
+.pytest_cache/
