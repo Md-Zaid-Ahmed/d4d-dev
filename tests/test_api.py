@@ -176,3 +176,16 @@ def test_limiter_rules():
 def test_index_served(tmp_path):
     tc, _ = make(tmp_path)
     assert tc.get("/").status_code == 200
+
+
+def test_message_truncation(tmp_path):
+    from app.chat import _clean
+    out = _clean([{"role": "user", "content": "u" * 5000}, {"role": "assistant", "content": "a" * 5000}])
+    assert len(out[0]["content"]) == 1000 and len(out[1]["content"]) == 2000
+
+
+def test_oversized_body_rejected(tmp_path):
+    tc, client = make(tmp_path)
+    ev = post(tc, [{"role": "user", "content": "x" * 70000}])
+    assert [e["type"] for e in ev] == ["error"]
+    assert client.calls == []

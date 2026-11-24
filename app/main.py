@@ -7,6 +7,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
+from .config import settings
 from .chat import ERROR_TEXT, ChatDeps, build_deps, run_chat
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
@@ -38,7 +39,11 @@ def _sse(events):
 @app.post("/api/chat")
 async def chat(request: Request):
     try:
-        body = await request.json()
+        raw = await request.body()
+        if len(raw) > settings.MAX_BODY_BYTES:
+            return StreamingResponse(_sse([{"type": "error", "text": ERROR_TEXT}]),
+                                     media_type="text/event-stream")
+        body = json.loads(raw)
         messages = body.get("messages") if isinstance(body, dict) else None
     except Exception:
         messages = None
