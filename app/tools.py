@@ -131,4 +131,83 @@ def make_tools(turn, cache, client, now=None):
             return _dump({"result": "no flyers found"})
         return _dump(out)
 
-    return [search_d4d, list_offers]
+    @beta_tool
+    def show_offers(items: list[dict]) -> str:
+        """Show product offer cards on the user's screen. This is the ONLY way
+        offers appear on screen, so call it for every product you recommend.
+
+        Only ids returned by search_d4d in this turn are valid; unknown ids are
+        skipped and ids already shown are not shown twice. Prices on the cards
+        come from the server, never from you.
+
+        Args:
+            items: List of {"id": "<offer id>", "display_name": "<name>"}.
+                display_name is a short clean product name (brand, product,
+                size), with no price in it.
+        """
+        shown = 0
+        have = {str(c["id"]) for c in turn.cards}
+        for it in items or []:
+            try:
+                oid = str(it["id"])
+                name = str(it.get("display_name") or "")
+            except (KeyError, TypeError, AttributeError):
+                continue
+            row = turn.rows.get(oid)
+            if row is None or oid in have:
+                continue
+            turn.cards.append({**row, "display_name": name})
+            have.add(oid)
+            shown += 1
+        return f"shown {shown}"
+
+    @beta_tool
+    def show_flyers(ids: list[str]) -> str:
+        """Show flyer (weekly catalogue) cards on the user's screen. This is the
+        ONLY way flyers appear on screen, so call it for every flyer you mention.
+
+        Only ids returned by list_offers in this turn are valid; unknown ids are
+        skipped and flyers already shown are not shown twice.
+
+        Args:
+            ids: Flyer ids from list_offers.
+        """
+        shown = 0
+        have = {str(c["id"]) for c in turn.flyer_cards}
+        for fid in ids or []:
+            fid = str(fid)
+            f = turn.flyers.get(fid)
+            if f is None or fid in have:
+                continue
+            turn.flyer_cards.append(f)
+            have.add(fid)
+            shown += 1
+        return f"shown {shown}"
+
+    @beta_tool
+    def basket_total(baskets: list[dict]) -> str:
+        """Compute basket totals per store, server-side. Always use this for sums
+        instead of adding prices yourself.
+
+        Only ids returned by search_d4d in this turn are counted; unknown ids are
+        ignored. Returns JSON of {store, total, found, ids} sorted by total
+        ascending. Compare totals only between baskets with the same found count.
+
+        Args:
+            baskets: List of {"store": "<store name>", "ids": ["<offer id>", ...]}.
+        """
+        out = []
+        for b in baskets or []:
+            try:
+                store = b["store"]
+                raw_ids = b.get("ids") or []
+            except (KeyError, TypeError, AttributeError):
+                continue
+            ids = [str(i) for i in raw_ids if str(i) in turn.rows]
+            total = round(sum(turn.rows[i]["price"] for i in ids), 2)
+            entry = {"store": store, "total": total, "found": len(ids), "ids": ids}
+            turn.totals.append(entry)
+            out.append(entry)
+        return _dump(sorted(out, key=lambda e: e["total"]))
+
+    return [search_d4d, list_offers, show_offers, show_flyers, basket_total]

@@ -44,7 +44,8 @@ def run(tools, name, **kw):
 
 
 def test_tool_names(tmp_path):
-    assert set(setup(tmp_path)[3]) == {"search_d4d", "list_offers"}
+    assert set(setup(tmp_path)[3]) == {"search_d4d", "list_offers", "show_offers",
+                                      "show_flyers", "basket_total"}
 
 
 def test_search_sorted_and_filtered(tmp_path):
