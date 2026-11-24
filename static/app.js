@@ -54,8 +54,9 @@
   }
 
   function linkBtn(href, label) {
+    if (!/^https?:\/\//i.test(href || '')) return document.createDocumentFragment();
     var a = el('a', 'btn', label);
-    a.href = href || '#';
+    a.href = href;
     a.target = '_blank';
     a.rel = 'noopener';
     return a;
@@ -81,11 +82,13 @@
     card.appendChild(imageBox(c.image, name));
     var body = el('div', 'card-body');
     body.appendChild(el('div', 'card-title', name));
-    var pl = el('div', 'price-line');
-    pl.appendChild(el('span', 'price', money(c.price)));
-    if (c.was_price) pl.appendChild(el('span', 'was', money(c.was_price)));
-    if (c.discount_pct) pl.appendChild(el('span', 'badge', '-' + Math.round(c.discount_pct) + '%'));
-    body.appendChild(pl);
+    if (c.price != null && isFinite(c.price)) {
+      var pl = el('div', 'price-line');
+      pl.appendChild(el('span', 'price', money(c.price)));
+      if (c.was_price) pl.appendChild(el('span', 'was', money(c.was_price)));
+      if (c.discount_pct) pl.appendChild(el('span', 'badge', '-' + Math.round(c.discount_pct) + '%'));
+      body.appendChild(pl);
+    }
     body.appendChild(el('div', 'store', c.store || ''));
     var br = c.branches || [];
     if (br.length) {
@@ -169,12 +172,13 @@
         state.ind.appendChild(state.label);
         state.msg.appendChild(state.ind);
       }
-      state.label.textContent = 'Searching D4D for "' + ev.query + '"…';
+      state.label.textContent = ev.query ? 'Searching D4D for "' + ev.query + '"…' : 'Searching D4D…';
     } else if (ev.type === 'answer' || ev.type === 'limit' || ev.type === 'error') {
       state.done = true;
       if (state.ind) state.ind.remove();
       if (ev.type === 'answer') {
-        renderAnswer(state.msg, ev, state.rtl);
+        try { renderAnswer(state.msg, ev, state.rtl); }
+        catch (e) { if (!state.msg.querySelector('.bubble')) addBubble(state.msg, ev.text || 'Sorry, something went wrong. Please try again.'); }
         history.push({ role: 'assistant', content: ev.text });
       } else {
         addBubble(state.msg, ev.text);
@@ -194,7 +198,7 @@
     addBubble(addMessage('user'), text);
     var state = { msg: addMessage('bot'), rtl: isArabic(text), ind: null, done: false };
     // show the indicator immediately, before the first event
-    handleEvent({ type: 'searching', query: text }, state);
+    handleEvent({ type: 'searching' }, state);
     try {
       if (params.get('mock') === '1') {
         await mockStream(function (ev) { handleEvent(ev, state); });
@@ -217,7 +221,9 @@
             var chunk = buf.slice(0, idx); buf = buf.slice(idx + 2);
             chunk.split('\n').forEach(function (line) {
               if (line.indexOf('data:') !== 0) return;
-              try { handleEvent(JSON.parse(line.slice(5).trim()), state); } catch (e) { /* skip malformed */ }
+              var ev = null;
+              try { ev = JSON.parse(line.slice(5).trim()); } catch (e) { /* skip malformed */ }
+              if (ev) handleEvent(ev, state);
             });
           }
         }
@@ -234,11 +240,13 @@
     var wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
     var cdn = 'https://cdn.d4donline.com/';
     await wait(500);
-    emit({ type: 'searching', query: 'rice' });
+    var ar = params.get('lang') === 'ar';
+    emit({ type: 'searching', query: ar ? 'دجاج' : 'rice' });
     await wait(900);
     emit({
       type: 'answer',
-      text: 'I found some **great rice deals** in Doha:\nRetail Mart has the cheapest basket today.',
+      text: ar ? 'وجدت لك **عروض مميزة** في الدوحة:\nريتيل مارت لديها أرخص سلة اليوم.'
+        : 'I found some **great rice deals** in Doha:\nRetail Mart has the cheapest basket today.',
       cards: [
         { id: '101592926', display_name: 'Royal Crown Jasmine Rice 5kg', description: '', store: 'Retail Mart', price: 18.75, was_price: 24.5, discount_pct: 23.5,
           validity: 'Till 24th November', valid_to: '2026-11-24 20:59:00', branches: ['Retail Mart-Wakra Old Br.', 'Retail Mart-Wakra New Br.', 'Retail Mart-Mesaieed'],
@@ -268,10 +276,14 @@
       b.addEventListener('click', function () { send(c); });
       chipsEl.appendChild(b);
     });
+    if (params.get('mock') === '1') {
+      var first = params.get('lang') === 'ar' ? CHIPS[CHIPS.length - 1] : CHIPS[0];
+      setTimeout(function () { send(first); }, 300);
+    }
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       var v = input.value;
-      input.value = ''; input.style.height = 'auto';
+      input.value = ''; input.style.height = 'auto'; input.dir = 'ltr';
       send(v);
     });
     input.addEventListener('keydown', function (e) {
