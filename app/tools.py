@@ -33,6 +33,26 @@ def _end_of_doha_day(now_utc: datetime, days: int) -> str:
     return end.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def _good_rows(raw_items, t):
+    """Convert raw items to live rows, skipping malformed ones."""
+    out = []
+    for x in raw_items or []:
+        try:
+            r = to_row(x)
+            if is_live(r, t):
+                out.append(r)
+        except (KeyError, TypeError, ValueError, AttributeError):
+            continue
+    return out
+
+
+def _safe_live(r, t) -> bool:
+    try:
+        return is_live(r, t)
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return False
+
+
 def make_tools(turn, cache, client, now=None):
     now = now or _utcnow
 
@@ -52,17 +72,19 @@ def make_tools(turn, cache, client, now=None):
             turn.on_search(q)
         turn.searches.append(q)
         hit = cache.get_search(q)
+        rows = None
         if hit and hit[1]:
             rows = hit[0]
         else:
             try:
-                t = now()
-                rows = [r for r in (to_row(x) for x in client.search(q)) if is_live(r, t)]
+                rows = _good_rows(client.search(q), now())
                 cache.put_search(q, rows)
             except D4DError:
                 if not hit:
                     return _dump({"error": "D4D unavailable"})
                 rows = hit[0]
+        t = now()
+        rows = [r for r in rows if _safe_live(r, t)]
         if not rows:
             return _dump({"result": "no offers found"})
         rows = sorted(rows, key=lambda r: r["price"])[:settings.SEARCH_LIMIT]
@@ -95,12 +117,14 @@ def make_tools(turn, cache, client, now=None):
                 flyers = hit[0]
         t = now()
         t_iso = t.strftime("%Y-%m-%dT%H:%M:%SZ")
-        out = [f for f in flyers if f["ends_at"] > t_iso]
+        out = [f for f in flyers
+               if ending_within_days is None and not f.get("ends_at")
+               or (f.get("ends_at") and f["ends_at"] > t_iso)]
         if store:
-            out = [f for f in out if store.lower() in f["store"].lower()]
+            out = [f for f in out if store.lower() in (f.get("store") or "").lower()]
         if ending_within_days is not None:
             limit = _end_of_doha_day(t, ending_within_days)
-            out = [f for f in out if f["ends_at"] < limit]
+            out = [f for f in out if f.get("ends_at") and f["ends_at"] < limit]
         for f in out:
             turn.flyers[f["id"]] = f
         if not out:

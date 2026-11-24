@@ -122,3 +122,86 @@ def test_list_offers_ending_today(tmp_path):
 def test_list_offers_error_no_cache(tmp_path):
     _, _, _, tools = setup(tmp_path, FakeClient(fail=True))
     assert run(tools, "list_offers") == {"error": "D4D unavailable"}
+
+
+def test_cached_expired_row_not_returned(tmp_path):
+    turn, cache, _, tools = setup(tmp_path)
+    good = run(tools, "search_d4d", query="rice")
+    rows, _ = cache.get_search("rice")
+    rows[0] = dict(rows[0], valid_to="2026-11-20 10:00:00")
+    cache.put_search("rice", rows)
+    turn2 = Turn()
+    t2 = {x.name: x for x in make_tools(turn2, cache, FakeClient(fail=True), now=lambda: NOW)}
+    out = run(t2, "search_d4d", query="rice")
+    assert rows[0]["id"] not in [o["id"] for o in out]
+    assert rows[0]["id"] not in turn2.rows
+    assert len(out) == len(good) - 1
+
+
+def test_malformed_item_skipped(tmp_path):
+    class Bad(FakeClient):
+        def search(self, q):
+            return [None, "junk"] + super().search(q)
+    _, _, _, tools = setup(tmp_path, Bad())
+    assert len(run(tools, "search_d4d", query="rice")) > 0
+
+
+def test_flyer_without_ends_at_and_cached_expired(tmp_path):
+    turn, cache, _, tools = setup(tmp_path)
+    cache.put_offers([
+        {"id": "a", "store": "X", "ends_at": None},
+        {"id": "b", "store": "X", "ends_at": "2026-11-20T10:00:00Z"},
+        {"id": "c", "store": "X", "ends_at": "2026-11-24T20:59:00Z"},
+    ])
+    assert [f["id"] for f in run(tools, "list_offers")] == ["a", "c"]
+    assert [f["id"] for f in run(tools, "list_offers", ending_within_days=0)] == ["c"]
+
+
+class _Resp:
+    def __init__(self, status=200, text="", data=None, bad_json=False):
+        self.status_code, self.text, self._d, self._bad = status, text, data, bad_json
+
+    def json(self):
+        if self._bad:
+            raise ValueError("no json")
+        return self._d
+
+    def raise_for_status(self):
+        import requests
+        if self.status_code >= 400:
+            raise requests.HTTPError(str(self.status_code))
+
+
+def _client(monkeypatch, responses):
+    from app import d4d_client
+    monkeypatch.setattr(d4d_client.time, "sleep", lambda s: None)
+    c = d4d_client.D4DClient()
+    seq = iter(responses)
+    calls = []
+
+    def fake(method, url, **kw):
+        calls.append((method, url))
+        return next(seq)
+    monkeypatch.setattr(c.session, "request", fake)
+    return c, calls
+
+
+PAGE = _Resp(text='<meta name="csrf-token" content="tok">')
+
+
+def test_client_400_refresh_then_ok(monkeypatch):
+    c, calls = _client(monkeypatch, [PAGE, _Resp(400), PAGE, _Resp(data={"items": [{"a": 1}]})])
+    assert c.search("rice") == [{"a": 1}]
+    assert [m for m, _ in calls] == ["GET", "POST", "GET", "POST"]
+
+
+def test_client_400_twice_raises(monkeypatch):
+    c, _ = _client(monkeypatch, [PAGE, _Resp(400), PAGE, _Resp(400)])
+    with pytest.raises(D4DError):
+        c.search("rice")
+
+
+def test_client_non_json_raises(monkeypatch):
+    c, _ = _client(monkeypatch, [PAGE, _Resp(bad_json=True)])
+    with pytest.raises(D4DError):
+        c.search("rice")
