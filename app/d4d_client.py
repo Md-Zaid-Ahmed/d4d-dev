@@ -22,6 +22,10 @@ class D4DError(Exception):
     pass
 
 
+class _Cooldown(D4DError):
+    """Raised without touching the network while the breaker is open."""
+
+
 def _throttle():
     """Call while holding _lock: ensure >= 1 s since the previous request."""
     global _last
@@ -32,15 +36,22 @@ def _throttle():
 
 
 class D4DClient:
-    def __init__(self):
+    def __init__(self, clock=time.monotonic):
+        self._clock = clock
+        self._down_until = 0.0
         self.session = requests.Session()
         self.session.headers["User-Agent"] = UA
         self._token = None
 
     def _request(self, method, url, **kw):
+        if self._clock() < self._down_until:
+            raise _Cooldown("D4D in cooldown after a recent failure")
         with _lock:
             _throttle()
-            return self.session.request(method, url, timeout=30, **kw)
+            return self.session.request(method, url, timeout=(5, 10), **kw)
+
+    def _trip(self):
+        self._down_until = self._clock() + settings.D4D_COOLDOWN_SECONDS
 
     def _csrf(self, refresh=False):
         if self._token is None or refresh:
@@ -63,9 +74,13 @@ class D4DClient:
                     break
             r.raise_for_status()
             return r.json().get("items") or []
+        except _Cooldown:
+            raise
         except D4DError:
+            self._trip()
             raise
         except (requests.RequestException, ValueError, AttributeError) as e:
+            self._trip()
             raise D4DError(str(e)) from e
 
     def offers_html(self) -> str:
@@ -73,5 +88,8 @@ class D4DClient:
             r = self._request("GET", OFFERS_PAGE)
             r.raise_for_status()
             return r.text
+        except D4DError:
+            raise
         except requests.RequestException as e:
+            self._trip()
             raise D4DError(str(e)) from e

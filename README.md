@@ -48,7 +48,7 @@ python -m pytest
 
 ## Before the demo
 
-- Run `python scripts/prewarm.py` the evening before and again the morning of the demo.
+- Run `python scripts/prewarm.py` within a few hours of the demo (the cache lives 6 hours), or set `CACHE_HOURS=24` in `.env` for demo day.
 - Run `python scripts/demo_check.py` and confirm every question gives a sensible answer.
 - Start the server and click through the page once on the machine you will present from.
 - Keep a backup screen recording of a good run in case the network or an API fails.

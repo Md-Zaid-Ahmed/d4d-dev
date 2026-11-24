@@ -206,3 +206,33 @@ def test_client_non_json_raises(monkeypatch):
     c, _ = _client(monkeypatch, [PAGE, _Resp(bad_json=True)])
     with pytest.raises(D4DError):
         c.search("rice")
+
+
+def test_client_circuit_breaker(monkeypatch):
+    import requests
+    from app import d4d_client
+    monkeypatch.setattr(d4d_client.time, "sleep", lambda s: None)
+    now = [1000.0]
+    c = d4d_client.D4DClient(clock=lambda: now[0])
+    calls = []
+
+    def boom(method, url, **kw):
+        calls.append(kw["timeout"])
+        raise requests.ConnectionError("down")
+    monkeypatch.setattr(c.session, "request", boom)
+    with pytest.raises(d4d_client.D4DError):
+        c.search("rice")
+    assert calls == [(5, 10)]
+    with pytest.raises(d4d_client.D4DError):
+        c.search("rice")
+    with pytest.raises(d4d_client.D4DError):
+        c.offers_html()
+    assert len(calls) == 1  # no network during cooldown
+    now[0] += 59
+    with pytest.raises(d4d_client.D4DError):
+        c.search("rice")
+    assert len(calls) == 1  # cooldown not extended by blocked calls
+    now[0] += 2
+    with pytest.raises(d4d_client.D4DError):
+        c.search("rice")
+    assert len(calls) == 2

@@ -15,7 +15,7 @@ from app.tools import good_rows  # noqa: E402
 KEYWORDS = ["rice", "basmati rice", "chicken", "eggs", "milk", "oil", "sugar", "detergent", "diapers",
             "iphone", "iphone 16", "samsung", "tv", "laptop", "lemon", "tomato", "onion", "potato",
             "water", "juice", "tea", "coffee", "nescafe", "bread", "cheese", "yogurt", "fish", "meat",
-            "shampoo", "tissue"]
+            "shampoo", "tissue", "carrefour chicken", "chicken breast"]
 
 
 def main() -> int:
