@@ -33,7 +33,7 @@ def _end_of_doha_day(now_utc: datetime, days: int) -> str:
     return end.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _good_rows(raw_items, t):
+def good_rows(raw_items, t):
     """Convert raw items to live rows, skipping malformed ones."""
     out = []
     for x in raw_items or []:
@@ -77,7 +77,7 @@ def make_tools(turn, cache, client, now=None):
             rows = hit[0]
         else:
             try:
-                rows = _good_rows(client.search(q), now())
+                rows = good_rows(client.search(q), now())
                 cache.put_search(q, rows)
             except D4DError:
                 if not hit:

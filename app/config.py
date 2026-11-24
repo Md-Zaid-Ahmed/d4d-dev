@@ -16,7 +16,7 @@ def _int(name: str, default: int) -> int:
 @dataclass(frozen=True)
 class Settings:
     ANTHROPIC_MODEL: str = os.getenv("ANTHROPIC_MODEL", "claude-opus-5-5")
-    DB_PATH: str = os.getenv("DB_PATH", str(ROOT / "d4d_cache.db"))
+    DB_PATH: str = os.getenv("DB_PATH", str(ROOT / "demo_cache.db"))
     CACHE_HOURS: int = _int("CACHE_HOURS", 6)
     SEARCH_LIMIT: int = _int("SEARCH_LIMIT", 50)
     CHATS_PER_IP_HOUR: int = _int("CHATS_PER_IP_HOUR", 20)

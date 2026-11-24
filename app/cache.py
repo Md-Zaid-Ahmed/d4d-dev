@@ -19,7 +19,7 @@ class Cache:
     def __init__(self, path: str, ttl_hours: float | None = None):
         self._ttl = (settings.CACHE_HOURS if ttl_hours is None else ttl_hours) * 3600
         self._lock = threading.Lock()
-        self._db = sqlite3.connect(path, check_same_thread=False)
+        self._db = sqlite3.connect(path, check_same_thread=False, timeout=10)
         with self._lock, self._db:
             self._db.executescript(
                 """

@@ -3,16 +3,11 @@ import json
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-import anthropic
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from .cache import Cache
-from .chat import ERROR_TEXT, ChatDeps, run_chat
-from .config import settings
-from .d4d_client import D4DClient
-from .limits import Limiter
+from .chat import ERROR_TEXT, ChatDeps, build_deps, run_chat
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
 deps: ChatDeps | None = None  # tests assign a fake; startup builds the real one
@@ -22,8 +17,7 @@ deps: ChatDeps | None = None  # tests assign a fake; startup builds the real one
 async def lifespan(app):
     global deps
     if deps is None:
-        deps = ChatDeps(anthropic.Anthropic(timeout=60.0, max_retries=1), Cache(settings.DB_PATH), D4DClient(),
-                        Limiter(settings.CHATS_PER_IP_HOUR, settings.CALLS_PER_DAY))
+        deps = build_deps()
     yield
 
 

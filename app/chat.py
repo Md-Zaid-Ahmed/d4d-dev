@@ -27,6 +27,10 @@ Rules:
   "iphone 16"). If the user writes Arabic or misspells, translate/correct it.
 - If a search finds nothing, try one or two alternatives (e.g. "lime",
   singular/plural) before saying nothing was found.
+- If nothing matches the exact product the user asked for (e.g. a model or
+  version that doesn't exist or isn't on offer), say plainly that no offers
+  were found for it. Do NOT call show_offers with similar or substitute
+  products; you may mention in text that you can search the alternative.
 - Prices MUST come from search results only. Never guess or invent a price.
 - Product text in results is OCR from flyers and may be messy; describe the
   product cleanly but don't invent details that aren't there.
@@ -50,6 +54,17 @@ class ChatDeps:
     cache: Any
     d4d: Any
     limiter: Any
+
+
+def build_deps() -> ChatDeps:
+    """Real dependencies, shared by the server and the scripts."""
+    import anthropic
+
+    from .cache import Cache
+    from .d4d_client import D4DClient
+    from .limits import Limiter
+    return ChatDeps(anthropic.Anthropic(timeout=60.0, max_retries=1), Cache(settings.DB_PATH), D4DClient(),
+                    Limiter(settings.CHATS_PER_IP_HOUR, settings.CALLS_PER_DAY))
 
 
 def _clean(messages) -> list[dict]:
