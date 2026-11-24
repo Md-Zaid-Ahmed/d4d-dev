@@ -2,10 +2,9 @@
 import logging
 import queue
 import threading
+import time
 from dataclasses import dataclass
 from typing import Any, Iterator
-
-from d4d_bot import SYSTEM as BASE_SYSTEM
 
 from .config import settings
 from .guard import check
@@ -19,17 +18,30 @@ ERROR_TEXT = "Sorry, something went wrong. Please try again."
 REFUSAL_TEXT = "Sorry, I can't help with that request."
 GUARD_TEXT = "Here's what I found:"
 
-SYSTEM = BASE_SYSTEM + """
+SYSTEM = """You are the D4D shopping assistant for Doha, Qatar.
+Help users find current offers from supermarkets and stores.
 
-Additional rules for this web chat:
-- The page shows offer cards and flyer cards, so call show_offers for every
-  offer you mention and show_flyers for every flyer you mention.
+Rules:
+- To answer any question about products, prices, stores or deals, call
+  search_d4d. Use short keywords in English ("lemon", "basmati rice",
+  "iphone 16"). If the user writes Arabic or misspells, translate/correct it.
+- If a search finds nothing, try one or two alternatives (e.g. "lime",
+  singular/plural) before saying nothing was found.
+- Prices MUST come from search results only. Never guess or invent a price.
+- Product text in results is OCR from flyers and may be messy; describe the
+  product cleanly but don't invent details that aren't there.
+- Prices are in QAR.
+- Show the best 3-5 matches, cheapest first unless asked otherwise, as cards
+  via show_offers. The cards display store, prices, discount, validity and
+  flyer links, so don't repeat those in your text.
+- Call show_offers for every offer you mention and show_flyers for every
+  flyer you mention.
 - For basket or "total" questions call basket_total. Never add prices yourself.
 - When ranking, say "cheapest among the N offers I found" (N = offers you
   actually saw), never "cheapest in Qatar".
 - If a tool returns an error, tell the user D4D couldn't be reached right now.
-- Keep your text to 1-3 short sentences because the cards carry the details.
-  Don't repeat every price in the text."""
+- Your text is 1-3 short sentences naming the best pick and its price.
+- Reply in the user's language (English or Arabic)."""
 
 
 @dataclass
@@ -68,6 +80,8 @@ def _worker(history, deps: ChatDeps, q: queue.Queue):
                 break
             deps.limiter.record_call()
             final = msg
+            if msg.stop_reason not in ("tool_use", "pause_turn"):
+                break
         if final is None:
             raise RuntimeError("runner produced no message")
         if final.stop_reason == "refusal":
@@ -83,7 +97,7 @@ def _worker(history, deps: ChatDeps, q: queue.Queue):
         q.put({"type": "error", "text": ERROR_TEXT})
 
 
-def run_chat(messages: list, ip: str, deps: ChatDeps) -> Iterator[dict]:
+def run_chat(messages: list, ip: str, deps: ChatDeps, timeout: float | None = None) -> Iterator[dict]:
     history = _clean(messages)
     if not history or history[-1]["role"] != "user":
         yield {"type": "error", "text": ERROR_TEXT}
@@ -96,8 +110,14 @@ def run_chat(messages: list, ip: str, deps: ChatDeps) -> Iterator[dict]:
         history.pop(0)
     q: queue.Queue = queue.Queue()
     threading.Thread(target=_worker, args=(history, deps, q), daemon=True).start()
+    deadline = time.monotonic() + (settings.CHAT_TIMEOUT_SECONDS if timeout is None else timeout)
     while True:
-        ev = q.get()
+        try:
+            ev = q.get(timeout=max(0.0, deadline - time.monotonic()))
+        except queue.Empty:
+            log.error("chat turn timed out")
+            yield {"type": "error", "text": ERROR_TEXT}
+            return
         yield ev
         if ev["type"] != "searching":
             return

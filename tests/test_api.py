@@ -124,6 +124,42 @@ def test_searching_event_streams(tmp_path):
     assert ev[-1]["type"] == "answer"
 
 
+def test_last_budget_unit_still_answers(tmp_path):
+    tc, _ = make(tmp_path, calls=1)
+    assert [e["type"] for e in post(tc, U)] == ["answer"]
+
+
+def test_limit_trips_mid_turn(tmp_path):
+    class TwoStep(FakeClient):
+        def _runner(self, **kw):
+            search = kw["tools"][0]
+
+            def gen():
+                search.call({"query": "lemon"})
+                yield NS(content=[], stop_reason="tool_use")
+                yield from FakeClient._runner(self, **kw)
+            return gen()
+    tc, _ = make(tmp_path, TwoStep(), calls=1)
+    main.deps.d4d = NS(search=lambda q: [])
+    ev = post(tc, U)
+    assert [e["type"] for e in ev] == ["searching", "limit"]
+
+
+def test_turn_timeout(tmp_path):
+    import time
+    from app.chat import run_chat
+
+    class Slow(FakeClient):
+        def _runner(self, **kw):
+            def gen():
+                time.sleep(2)
+                yield from FakeClient._runner(self, **kw)
+            return gen()
+    tc, client = make(tmp_path, Slow())
+    ev = list(run_chat(U, "1.1.1.1", main.deps, timeout=0.2))
+    assert [e["type"] for e in ev] == ["error"]
+
+
 def test_limiter_rules():
     t = [0.0]
     lim = Limiter(2, 2, clock=lambda: t[0])

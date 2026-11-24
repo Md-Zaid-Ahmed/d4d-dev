@@ -21,6 +21,7 @@ class Settings:
     SEARCH_LIMIT: int = _int("SEARCH_LIMIT", 50)
     CHATS_PER_IP_HOUR: int = _int("CHATS_PER_IP_HOUR", 20)
     CALLS_PER_DAY: int = _int("CALLS_PER_DAY", 300)
+    CHAT_TIMEOUT_SECONDS: int = _int("CHAT_TIMEOUT_SECONDS", 90)
     HISTORY_TURNS: int = _int("HISTORY_TURNS", 10)
 
 

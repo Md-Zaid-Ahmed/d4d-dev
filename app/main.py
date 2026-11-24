@@ -22,7 +22,7 @@ deps: ChatDeps | None = None  # tests assign a fake; startup builds the real one
 async def lifespan(app):
     global deps
     if deps is None:
-        deps = ChatDeps(anthropic.Anthropic(), Cache(settings.DB_PATH), D4DClient(),
+        deps = ChatDeps(anthropic.Anthropic(timeout=60.0, max_retries=1), Cache(settings.DB_PATH), D4DClient(),
                         Limiter(settings.CHATS_PER_IP_HOUR, settings.CALLS_PER_DAY))
     yield
 
