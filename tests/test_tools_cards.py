@@ -48,3 +48,26 @@ def test_basket_total_sums(tmp_path):
     assert a["total"] == 38.75 and a["found"] == 2 and a["ids"] == ["1", "2"]
     assert out[0]["total"] == 0.0 and out[0]["found"] == 0
     assert len(turn.totals) == 3
+
+
+def test_malformed_input_never_raises(tmp_path):
+    turn, _, _, tools = setup(tmp_path)
+    seed(turn)
+    so, sf, bt = tools["show_offers"], tools["show_flyers"], tools["basket_total"]
+    assert so.func([{"display_name": "x"}, {"id": 99, "display_name": "x"}, None, 5]) == "shown 0"
+    assert so.func(5) == "shown 0"
+    assert so.func("123") == "shown 0"
+    assert sf.func(5) == "shown 0"
+    assert sf.func("f1") == "shown 0"
+    assert json.loads(bt.func(5)) == []
+    out = json.loads(bt.func([{"store": "A", "ids": 5}, {"store": "A", "ids": "123"},
+                                          {"ids": ["1"]}, 7, None]))
+    assert out == [] and turn.cards == [] and turn.flyer_cards == [] and turn.totals == []
+
+
+def test_basket_total_replaces_totals(tmp_path):
+    turn, _, _, tools = setup(tmp_path)
+    seed(turn)
+    for _ in range(2):
+        tools["basket_total"].call({"baskets": [{"store": "A", "ids": ["1"]}]})
+    assert len(turn.totals) == 1

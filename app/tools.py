@@ -147,7 +147,7 @@ def make_tools(turn, cache, client, now=None):
         """
         shown = 0
         have = {str(c["id"]) for c in turn.cards}
-        for it in items or []:
+        for it in items if isinstance(items, (list, tuple)) else []:
             try:
                 oid = str(it["id"])
                 name = str(it.get("display_name") or "")
@@ -174,7 +174,7 @@ def make_tools(turn, cache, client, now=None):
         """
         shown = 0
         have = {str(c["id"]) for c in turn.flyer_cards}
-        for fid in ids or []:
+        for fid in ids if isinstance(ids, (list, tuple)) else []:
             fid = str(fid)
             f = turn.flyers.get(fid)
             if f is None or fid in have:
@@ -197,17 +197,19 @@ def make_tools(turn, cache, client, now=None):
             baskets: List of {"store": "<store name>", "ids": ["<offer id>", ...]}.
         """
         out = []
-        for b in baskets or []:
+        for b in baskets if isinstance(baskets, (list, tuple)) else []:
             try:
                 store = b["store"]
                 raw_ids = b.get("ids") or []
             except (KeyError, TypeError, AttributeError):
                 continue
+            if not isinstance(raw_ids, (list, tuple)):
+                continue
             ids = [str(i) for i in raw_ids if str(i) in turn.rows]
             total = round(sum(turn.rows[i]["price"] for i in ids), 2)
             entry = {"store": store, "total": total, "found": len(ids), "ids": ids}
-            turn.totals.append(entry)
             out.append(entry)
+        turn.totals[:] = out
         return _dump(sorted(out, key=lambda e: e["total"]))
 
     return [search_d4d, list_offers, show_offers, show_flyers, basket_total]
